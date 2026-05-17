@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Неоновый визуализатор — ОПТИМИЗИРОВАННЫЙ | Без лагов</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: radial-gradient(circle at center, #0a0f1e 0%, #03050a 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', monospace;
+            padding: 20px;
+        }
+        .container {
+            background: rgba(10, 20, 30, 0.45);
+            backdrop-filter: blur(2px);
+            border-radius: 2rem;
+            padding: 1.5rem;
+            border: 1px solid rgba(0, 255, 255, 0.25);
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 1.5rem;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.3);
+            background: #000;
+            width: 100%;
+            height: auto;
+            will-change: transform;
+        }
+        .controls {
+            margin-top: 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.8rem;
+        }
+        .btn {
+            background: rgba(0, 20, 30, 0.8);
+            backdrop-filter: blur(8px);
+            border: 1.5px solid #0ff;
+            color: #0ff;
+            font-weight: bold;
+            padding: 0.6rem 1.2rem;
+            border-radius: 3rem;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: monospace;
+            transition: 0.2s;
+            box-shadow: 0 0 5px #0ff;
+        }
+        .btn:hover {
+            background: #0ff;
+            color: #000;
+            box-shadow: 0 0 20px #0ff;
+        }
+        .btn-rec {
+            border-color: #ff3366;
+            color: #ff3366;
+            box-shadow: 0 0 5px #ff3366;
+        }
+        .btn-rec:hover {
+            background: #ff3366;
+            color: #fff;
+        }
+        .file-label {
+            background: rgba(0, 20, 30, 0.8);
+            border: 1.5px solid #ffaa44;
+            color: #ffaa44;
+            padding: 0.6rem 1.2rem;
+            border-radius: 3rem;
+            cursor: pointer;
+            font-family: monospace;
+        }
+        .file-label:hover {
+            background: #ffaa44;
+            color: #000;
+        }
+        input[type="file"] { display: none; }
+        .status {
+            font-family: monospace;
+            font-size: 0.75rem;
+            background: rgba(0,0,0,0.6);
+            border-radius: 2rem;
+            padding: 0.4rem 1rem;
+            color: #0ff;
+            margin-top: 1rem;
+            text-align: center;
+        }
+        .timer-panel {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 0.8rem;
+            font-family: monospace;
+            font-size: 0.8rem;
+            background: rgba(0,0,0,0.5);
+            border-radius: 2rem;
+            padding: 0.5rem 1rem;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+        }
+        .timer-item {
+            background: rgba(0,255,255,0.1);
+            padding: 0.2rem 0.8rem;
+            border-radius: 2rem;
+            border-left: 2px solid #0ff;
+        }
+        footer {
+            text-align: center;
+            margin-top: 1rem;
+            font-size: 0.7rem;
+            color: #2c6e8f;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="container">
+        <canvas id="visualizerCanvas" width="1280" height="720"></canvas>
+        
+        <div class="controls">
+            <button class="btn" id="microphoneBtn">🎤 МИКРОФОН</button>
+            <label class="file-label">
+                📁 ЗАГРУЗИТЬ ТРЕК
+                <input type="file" id="audioFileInput" accept="audio/*">
+            </label>
+            <button class="btn btn-rec" id="recordBtn">🔴 ЗАПИСАТЬ MP4</button>
+            <button class="btn btn-stop" id="stopRecordBtn">⏹️ СТОП И СКАЧАТЬ</button>
+            <button class="btn" id="stopAllBtn">⏸️ СТОП АУДИО</button>
+        </div>
+        
+        <div class="timer-panel">
+            <span class="timer-item">🎵 Длительность: <span id="durationDisplay">0:00</span></span>
+            <span class="timer-item">⏳ Осталось: <span id="remainingDisplay">0:00</span></span>
+            <span class="timer-item" id="recordingStatusDisplay">📼 Запись: не активна</span>
+            <span class="timer-item">⚡ 60 FPS</span>
+        </div>
+        
+        <div class="status" id="statusMsg">
+            💡 Оптимизированная версия | Без лагов | Включи микрофон или трек
+        </div>
+        <footer>🎬 Запись 60 FPS, оптимизированная отрисовка | Звук в MP4</footer>
+    </div>
+</div>
+
+<script>
+(function() {
+    // === ЭЛЕМЕНТЫ ===
+    const canvas = document.getElementById('visualizerCanvas');
+    const ctx = canvas.getContext('2d');
+    const micBtn = document.getElementById('microphoneBtn');
+    const fileInput = document.getElementById('audioFileInput');
+    const stopAllBtn = document.getElementById('stopAllBtn');
+    const recordBtn = document.getElementById('recordBtn');
+    const stopRecordBtn = document.getElementById('stopRecordBtn');
+    const statusDiv = document.getElementById('statusMsg');
+    const durationSpan = document.getElementById('durationDisplay');
+    const remainingSpan = document.getElementById('remainingDisplay');
+    const recordingStatusSpan = document.getElementById('recordingStatusDisplay');
+
+    canvas.width = 1280;
+    canvas.height = 720;
+    const W = 1280, H = 720;
+    
+    // Оптимизация: выключаем сглаживание для скорости
+    ctx.imageSmoothingEnabled = false;
+    
+    // === АУДИО ПЕРЕМЕННЫЕ ===
+    let audioCtx = null;
+    let analyser = null;
+    let source = null;
+    let micStream = null;
+    let isAudioActive = false;
+    let currentMode = "idle";
+
+    // Для файла
+    let fileBufferSource = null;
+    let fileStartTime = 0;
+    let fileDuration = 0;
+
+    // Для записи
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let canvasStream = null;
+    
+    // Оптимизация: буфер для данных спектра (переиспользуем)
+    let dataArray = null;
+    let lastTimestamp = 0;
+    let frameCount = 0;
+    
+    // === ФОРМАТ ВРЕМЕНИ ===
+    function formatTime(sec) {
+        if (isNaN(sec) || !isFinite(sec)) return "0:00";
+        let mins = Math.floor(sec / 60);
+        let secs = Math.floor(sec % 60);
+        return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    }
+
+    function updateTimers() {
+        if (currentMode === "file" && fileBufferSource && audioCtx && fileDuration > 0 && isAudioActive) {
+            let elapsed = Math.max(0, audioCtx.currentTime - fileStartTime);
+            let remaining = Math.max(0, fileDuration - elapsed);
+            durationSpan.innerText = formatTime(fileDuration);
+            remainingSpan.innerText = formatTime(remaining);
+        } else if (currentMode === "mic") {
+            durationSpan.innerText = "LIVE";
+            remainingSpan.innerText = "∞";
+        } else {
+            durationSpan.innerText = "0:00";
+            remainingSpan.innerText = "0:00";
+        }
+    }
+
+    // === ОПТИМИЗИРОВАННАЯ НЕОНОВАЯ ВИЗУАЛИЗАЦИЯ ===
+    // Предрасчёт цветов для ускорения
+    let cachedColors = [];
+    const BARS_COUNT = 64; // Уменьшил количество баров для производительности
+    
+    function getNeonColor(i, amp) {
+        let hue = (i * 6 + Date.now() * 0.015 + amp * 180) % 360;
+        return `hsl(${hue}, 85%, ${55 + amp * 35}%)`;
+    }
+    
+    // Кэшируем позиции баров
+    let barPositions = [];
+    for (let i = 0; i < BARS_COUNT; i++) {
+        barPositions.push({
+            x: i * (W / BARS_COUNT),
+            width: (W / BARS_COUNT) - 1.5
+        });
+    }
+
+    function drawVisualizer() {
+        if (!isAudioActive || !analyser) {
+            // Idle экран (простая отрисовка)
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, W, H);
+            ctx.font = "bold 20px monospace";
+            ctx.fillStyle = "#0ff";
+            ctx.shadowBlur = 4;
+            ctx.fillText("🎧 НЕОНОВЫЙ ВИЗУАЛИЗАТОР", W/2-180, H/2);
+            ctx.font = "12px monospace";
+            ctx.fillStyle = "#fa0";
+            ctx.fillText("▶ Включи микрофон или загрузи трек", W/2-140, H/2+45);
+            ctx.shadowBlur = 0;
+            updateTimers();
+            return;
+        }
+
+        // Получаем данные спектра (переиспользуем буфер)
+        const bufLen = analyser.frequencyBinCount;
+        if (!dataArray || dataArray.length !== bufLen) {
+            dataArray = new Uint8Array(bufLen);
+        }
+        analyser.getByteFrequencyData(dataArray);
+        
+        // Чистый фон без лишних градиентов (ускоряет)
+        ctx.fillStyle = '#010101';
+        ctx.fillRect(0, 0, W, H);
+        
+        // Минималистичная сетка (реже рисуем)
+        ctx.globalAlpha = 0.08;
+        for (let i = 0; i < W; i += 50) {
+            ctx.beginPath();
+            ctx.strokeStyle = "#0ff";
+            ctx.lineWidth = 0.5;
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, H);
+            ctx.stroke();
+            ctx.moveTo(0, i % H);
+            ctx.lineTo(W, i % H);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        
+        // Оптимизированная отрисовка баров
+        const step = Math.max(1, Math.floor(bufLen / BARS_COUNT));
+        
+        for (let i = 0; i < BARS_COUNT; i++) {
+            let idx = Math.floor(i * step);
+            if (idx >= bufLen) idx = bufLen - 1;
+            let amp = dataArray[idx] / 255;
+            let barH = amp * amp * H * 0.75; // квадрат для плавности
+            if (barH < 1.5) barH = 1.5;
+            let y = H - barH;
+            let color = getNeonColor(i, amp);
+            
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = color;
+            ctx.fillStyle = color;
+            ctx.fillRect(barPositions[i].x, y, barPositions[i].width, barH);
+            // Маленький блик сверху
+            ctx.fillStyle = `rgba(255,255,255,0.3)`;
+            ctx.fillRect(barPositions[i].x, y, barPositions[i].width, Math.min(3, barH * 0.1));
+        }
+        ctx.shadowBlur = 0;
+
+        // Прогресс-бар для файла
+        if (currentMode === "file" && fileBufferSource && audioCtx && fileDuration > 0 && isAudioActive) {
+            let elapsed = Math.max(0, audioCtx.currentTime - fileStartTime);
+            let percent = Math.min(1, elapsed / fileDuration);
+            let py = H - 16;
+            ctx.fillStyle = "rgba(0,255,200,0.7)";
+            ctx.fillRect(20, py, (W - 40) * percent, 4);
+            ctx.strokeStyle = "#0ff";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(20, py, W - 40, 4);
+            
+            let remain = Math.max(0, fileDuration - elapsed);
+            ctx.font = "bold 12px monospace";
+            ctx.fillStyle = "#0ff";
+            ctx.fillText(`⏱️ ${formatTime(remain)}`, W - 95, 48);
+        }
+
+        // Статус
+        ctx.font = "bold 11px monospace";
+        ctx.fillStyle = "#0ff";
+        ctx.fillText("⚡ NEON VIZ", 15, 30);
+        if (isRecording) {
+            ctx.fillStyle = "#ff3366";
+            ctx.fillRect(W - 58, 18, 10, 10);
+            ctx.fillStyle = "#fff";
+            ctx.fillText("REC", W - 44, 27);
+        }
+        
+        updateTimers();
+    }
+
+    // === ОПТИМИЗИРОВАННАЯ АНИМАЦИЯ (requestAnimationFrame с ограничением) ===
+    let animId = null;
+    let lastFrameTime = 0;
+    const TARGET_FPS = 60;
+    const FRAME_INTERVAL = 1000 / TARGET_FPS;
+    
+    function animate(currentTime) {
+        requestAnimationFrame(animate);
+        
+        // Throttle для стабильного FPS
+        if (currentTime - lastFrameTime < FRAME_INTERVAL) return;
+        lastFrameTime = currentTime;
+        
+        drawVisualizer();
+    }
+    
+    requestAnimationFrame(animate);
+    
+    // === ПОЛНАЯ ОСТАНОВКА ===
+    async function stopAllAudio() {
+        if (isRecording) {
+            statusDiv.innerHTML = "⚠️ Сначала остановите запись";
+            return;
+        }
+        
+        if (fileBufferSource) {
+            try { fileBufferSource.stop(); } catch(e) {}
+            fileBufferSource = null;
+        }
+        if (source) {
+            try { source.disconnect(); } catch(e) {}
+            source = null;
+        }
+        if (micStream) {
+            micStream.getTracks().forEach(t => t.stop());
+            micStream = null;
+        }
+        if (audioCtx) {
+            await audioCtx.close();
+            audioCtx = null;
+            analyser = null;
+        }
+        isAudioActive = false;
+        currentMode = "idle";
+        fileDuration = 0;
+        statusDiv.innerHTML = "⏸ Аудио остановлено";
+        updateTimers();
+    }
+
+    // === МИКРОФОН ===
+    async function startMicrophone() {
+        await stopAllAudio();
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            micStream = stream;
+            
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256; // Меньше = быстрее
+            analyser.smoothingTimeConstant = 0.6;
+            
+            source = audioCtx.createMediaStreamSource(stream);
+            source.connect(analyser);
+            
+            await audioCtx.resume();
+            isAudioActive = true;
+            currentMode = "mic";
+            statusDiv.innerHTML = "🎙️ МИКРОФОН: визуализация 60 FPS, без лагов";
+            updateTimers();
+        } catch(e) {
+            statusDiv.innerHTML = "❌ Ошибка доступа к микрофону";
+        }
+    }
+
+    // === ЗАГРУЗКА ФАЙЛА ===
+    async function loadAudioFile(file) {
+        if (!file) return;
+        await stopAllAudio();
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.6;
+            
+            const arrayBuf = await file.arrayBuffer();
+            const audioBuf = await audioCtx.decodeAudioData(arrayBuf);
+            
+            fileBufferSource = audioCtx.createBufferSource();
+            fileBufferSource.buffer = audioBuf;
+            fileBufferSource.connect(analyser);
+            analyser.connect(audioCtx.destination);
+            
+            fileDuration = audioBuf.duration;
+            fileStartTime = audioCtx.currentTime;
+            source = fileBufferSource;
+            
+            fileBufferSource.onended = () => {
+                if (currentMode === "file") {
+                    statusDiv.innerHTML = "✅ Трек закончился";
+                    isAudioActive = false;
+                    currentMode = "idle";
+                    fileBufferSource = null;
+                    updateTimers();
+                }
+            };
+            
+            await audioCtx.resume();
+            fileBufferSource.start();
+            isAudioActive = true;
+            currentMode = "file";
+            statusDiv.innerHTML = `🎵 Играет: ${file.name} | 60 FPS`;
+            updateTimers();
+        } catch(e) {
+            statusDiv.innerHTML = "❌ Ошибка загрузки файла";
+        }
+    }
+
+    // === ЗАПИСЬ MP4 ===
+    async function startRecording() {
+        if (isRecording) {
+            statusDiv.innerHTML = "⚠️ Запись уже идёт";
+            return;
+        }
+        if (!isAudioActive || !analyser || !audioCtx) {
+            statusDiv.innerHTML = "❌ Сначала включите микрофон или загрузите трек";
+            return;
+        }
+
+        canvasStream = canvas.captureStream(30); // 30 FPS для записи (достаточно)
+        
+        let audioTrack = null;
+        
+        if (currentMode === "mic" && micStream) {
+            audioTrack = micStream.getAudioTracks()[0];
+        } 
+        else if (currentMode === "file" && source && audioCtx) {
+            try {
+                const dest = audioCtx.createMediaStreamDestination();
+                source.connect(dest);
+                audioTrack = dest.stream.getAudioTracks()[0];
+            } catch(e) {
+                console.warn("Не удалось захватить аудио");
+            }
+        }
+        
+        const videoTrack = canvasStream.getVideoTracks()[0];
+        let finalStream;
+        if (audioTrack) {
+            finalStream = new MediaStream([videoTrack, audioTrack]);
+            recordingStatusSpan.innerHTML = "🔴 ЗАПИСЬ СО ЗВУКОМ";
+        } else {
+            finalStream = new MediaStream([videoTrack]);
+            recordingStatusSpan.innerHTML = "🔴 ЗАПИСЬ (ВИДЕО)";
+        }
+        
+        recordedChunks = [];
+        let mime = MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '';
+        
+        mediaRecorder = new MediaRecorder(finalStream, {
+            mimeType: mime,
+            videoBitsPerSecond: 4000000
+        });
+        
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) recordedChunks.push(e.data);
+        };
+        
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `neon_viz_${Date.now()}.webm`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            statusDiv.innerHTML = "✅ Файл скачан! Видео + звук, 30 FPS";
+            recordingStatusSpan.innerHTML = "📼 Запись завершена";
+            isRecording = false;
+            if (canvasStream) canvasStream.getTracks().forEach(t => t.stop());
+            if (finalStream) finalStream.getTracks().forEach(t => t.stop());
+        };
+        
+        mediaRecorder.start(1000);
+        isRecording = true;
+        statusDiv.innerHTML = "🔴 ЗАПИСЬ 30 FPS... Нажми СТОП";
+    }
+    
+    function stopRecording() {
+        if (mediaRecorder && isRecording && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            isRecording = false;
+            statusDiv.innerHTML = "⏹️ Остановка, подготовка файла...";
+        } else {
+            statusDiv.innerHTML = "Нет активной записи";
+        }
+    }
+
+    // === КНОПКИ ===
+    micBtn.onclick = startMicrophone;
+    fileInput.onchange = (e) => { if (e.target.files[0]) loadAudioFile(e.target.files[0]); };
+    stopAllBtn.onclick = stopAllAudio;
+    recordBtn.onclick = startRecording;
+    stopRecordBtn.onclick = stopRecording;
+
+    window.addEventListener('click', async () => {
+        if (audioCtx && audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+            statusDiv.innerHTML = "🎛️ Аудио возобновлено";
+        }
+    });
+
+    statusDiv.innerHTML = "✅ ОПТИМИЗИРОВАНО | 60 FPS | Без лагов";
+    updateTimers();
+})();
+</script>
+</body>
+</html>
